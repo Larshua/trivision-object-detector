@@ -421,8 +421,11 @@ $("feedbackForm").onsubmit = async e => {
     await apiFetch("/api/feedback", {
       method: "POST",
       body: JSON.stringify({
+        detection_id: lastDetectionRecord.id,
+        detectionId: lastDetectionRecord.id,
         log_id: lastDetectionRecord.id,
         issue_type: $("fbIssueType").value,
+        issueType: $("fbIssueType").value,
         comments: $("fbComments").value
       })
     });
