@@ -132,9 +132,10 @@ $("logoutBtn").onclick = () => {
 // =========================================================================
 async function initModels() {
   if (globalThis.ort) {
-    ort.env.wasm.wasmPaths = "/vendor/";
-    ort.env.wasm.numThreads = 1;
-  }
+  ort.env.wasm.wasmPaths = "/vendor/";
+  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.proxy = false;
+}
   const data = await apiFetch("/api/models");
   models = Array.isArray(data) ? data : (data.models || []);
   $("dashModelCount").textContent = models.length;
@@ -176,27 +177,33 @@ document.querySelectorAll(".mode-btn").forEach(btn => btn.addEventListener("clic
 $("confSlider").oninput = () => $("confValue").textContent = $("confSlider").value + "%";
 
 function drawBoxes(canvas, img, boxes) {
-  canvas.width = img.naturalWidth || img.width;
-  canvas.height = img.naturalHeight || img.height;
+  const rawW = img.naturalWidth || img.width;
+  const rawH = img.naturalHeight || img.height;
+  const scale = Math.min(1, 1280 / Math.max(rawW, rawH));
+
+  canvas.width = Math.round(rawW * scale);
+  canvas.height = Math.round(rawH * scale);
   const ctx = canvas.getContext("2d");
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
   const lw = Math.max(2, Math.round(canvas.width / 220));
   const fontSize = Math.max(14, Math.round(canvas.width / 38));
   ctx.font = "bold " + fontSize + "px sans-serif";
   boxes.forEach(b => {
+    const left = b.left * scale, top = b.top * scale;
+    const w = (b.right - b.left) * scale, h = (b.bottom - b.top) * scale;
     ctx.strokeStyle = "#10b981";
     ctx.lineWidth = lw;
-    ctx.strokeRect(b.left, b.top, b.right - b.left, b.bottom - b.top);
+    ctx.strokeRect(left, top, w, h);
     const text = b.label + " " + Math.round(b.score * 100) + "%";
-    const tw = ctx.measureText(text).width + 10;
-    const th = fontSize + 8;
-    const ty = Math.max(0, b.top - th);
+    const tw = ctx.measureText(text).width + 10, th = fontSize + 8, ty = Math.max(0, top - th);
     ctx.fillStyle = "#10b981";
-    ctx.fillRect(b.left, ty, tw, th);
+    ctx.fillRect(left, ty, tw, th);
     ctx.fillStyle = "#000";
-    ctx.fillText(text, b.left + 5, ty + fontSize);
+    ctx.fillText(text, left + 5, ty + fontSize);
   });
 }
+
 
 function updateMetricsUI(boxes, ms) {
   $("objCountDisplay").textContent = boxes.length;
