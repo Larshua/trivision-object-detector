@@ -1,0 +1,29 @@
+[
+  {
+    "id": "daisy",
+    "title": "Daisy",
+    "file": "/models/daisy.onnx",
+    "size": 320,
+    "labels": [
+      "daisy"
+    ]
+  },
+  {
+    "id": "pebble-stone",
+    "title": "Pebble Stone",
+    "file": "/models/pebble-stone.onnx",
+    "size": 320,
+    "labels": [
+      "Stone"
+    ]
+  },
+  {
+    "id": "shell",
+    "title": "Shell",
+    "file": "/models/shell.onnx",
+    "size": 320,
+    "labels": [
+      "shell"
+    ]
+  }
+]
