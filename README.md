@@ -1,1 +1,0 @@
-# trivision-object-detector

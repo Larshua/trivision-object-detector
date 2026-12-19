@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TriVision Object Detector — Multi-Model YOLO11 System</title>
+  <link rel="stylesheet" href="/style.css" />
+  <script defer src="/vendor/ort.wasm.min.js"></script>
+  <script defer src="/detector.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">YOLO11n</span>
+      <h1>TriVision Object Detector</h1>
+    </div>
+    <nav class="nav-links" id="mainNav">
+      <button class="nav-btn active" data-tab="dashboard">Dashboard</button>
+      <button class="nav-btn" data-tab="detect">Detector</button>
+      <button class="nav-btn" data-tab="history">History</button>
+      <button class="nav-btn" data-tab="analytics">Analytics</button>
+      <button class="nav-btn" data-tab="performance">Model Performance</button>
+      <button class="nav-btn" data-tab="info">Model Info</button>
+      <button class="nav-btn admin-only hidden" data-tab="users">User Management</button>
+    </nav>
+    <div class="auth-status" id="authStatus">
+      <span id="currentUserLabel">Guest (Sign in to save logs)</span>
+      <button class="btn small" id="openAuthBtn">Login / Register</button>
+      <button class="btn small danger hidden" id="logoutBtn">Logout</button>
+    </div>
+  </header>
+
+  <div id="globalAlert" class="alert hidden"></div>
+
+  <main class="container">
+    <section id="tab-dashboard" class="tab-panel active">
+      <div class="hero-card">
+        <div>
+          <h2>Multi-Model Object Detection &amp; Counting Platform</h2>
+          <p>Run browser-accelerated YOLO11n inference across three specialized datasets: <strong>Daisy</strong>, <strong>Pebble Stone</strong>, and <strong>Shell</strong>.</p>
+        </div>
+        <button class="btn primary" onclick="switchTab('detect')">Start Detecting →</button>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card"><span>Active Models</span><strong id="dashModelCount">3</strong></div>
+        <div class="stat-card"><span>Total Saved Runs</span><strong id="dashRunCount">0</strong></div>
+        <div class="stat-card"><span>Total Objects Counted</span><strong id="dashObjCount">0</strong></div>
+        <div class="stat-card"><span>Avg Inference Time</span><strong id="dashAvgMs">0 ms</strong></div>
+      </div>
+      <h3>Available Detection Models</h3>
+      <div class="cards-grid" id="dashboardModelCards"></div>
+    </section>
+
+    <section id="tab-detect" class="tab-panel">
+      <div class="detector-layout">
+        <aside class="controls-panel">
+          <h3>Detection Settings</h3>
+          <label>Input Mode</label>
+          <div class="mode-switch">
+            <button class="mode-btn active" data-mode="single">Single Image</button>
+            <button class="mode-btn" data-mode="batch">Multiple Images</button>
+            <button class="mode-btn" data-mode="camera">Live Camera</button>
+          </div>
+
+          <label for="modelSelect">Select Detector Model</label>
+          <select id="modelSelect"></select>
+
+          <label for="confSlider">Confidence Threshold: <strong id="confValue">35%</strong></label>
+          <input type="range" id="confSlider" min="5" max="95" value="35" />
+
+          <div id="singleControls" class="mode-box">
+            <label for="singleFile">Upload Photo (JPG, PNG, WEBP)</label>
+            <input type="file" id="singleFile" accept="image/jpeg,image/png,image/webp" />
+            <div class="sample-bar">
+              <span>Try sample:</span>
+              <button class="btn tiny" type="button" onclick="loadSample('/examples/daisy.jpg','daisy')">Daisy</button>
+              <button class="btn tiny" type="button" onclick="loadSample('/examples/pebble.jpg','pebble-stone')">Pebble Stone</button>
+              <button class="btn tiny" type="button" onclick="loadSample('/examples/shell.jpg','shell')">Shell</button>
+            </div>
+            <button class="btn primary full" id="runSingleBtn" type="button">Detect Objects</button>
+          </div>
+
+          <div id="batchControls" class="mode-box hidden">
+            <label for="batchFiles">Upload Multiple Photos (2+ files)</label>
+            <input type="file" id="batchFiles" accept="image/jpeg,image/png,image/webp" multiple />
+            <button class="btn primary full" id="runBatchBtn" type="button">Run Batch Detection</button>
+          </div>
+
+          <div id="cameraControls" class="mode-box hidden">
+            <div class="btn-row">
+              <button class="btn primary" id="startCamBtn" type="button">Start Camera</button>
+              <button class="btn danger" id="stopCamBtn" type="button" disabled>Stop</button>
+            </div>
+            <button class="btn full" id="snapCamBtn" type="button" disabled>Capture &amp; Save Snapshot</button>
+          </div>
+        </aside>
+
+        <div class="results-panel">
+          <div class="metrics-bar">
+            <span class="pill">Objects Counted: <strong id="objCountDisplay">0</strong></span>
+            <span class="pill">Inference Time: <strong id="inferTimeDisplay">0 ms</strong></span>
+            <span class="pill" id="classBreakdownDisplay">Classes: None</span>
+          </div>
+
+          <div id="noObjectBanner" class="alert warning hidden">
+            No objects detected at the current confidence threshold. Try lowering the threshold or selecting a different model.
+          </div>
+
+          <div id="singleStage" class="canvas-stage">
+            <video id="webcamVideo" class="hidden" autoplay playsinline muted></video>
+            <canvas id="resultCanvas"></canvas>
+            <p id="canvasPlaceholder" class="muted">Upload an image, choose a sample, or start your webcam to run detection.</p>
+          </div>
+
+          <div id="batchStage" class="batch-grid hidden"></div>
+
+          <div class="action-bar">
+            <button class="btn" id="downloadImgBtn" type="button" disabled>Download Annotated Image</button>
+            <button class="btn" id="downloadJsonBtn" type="button" disabled>Download JSON Results</button>
+            <button class="btn warning-outline" id="openFeedbackBtn" type="button" disabled>Report Incorrect Detection</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-history" class="tab-panel">
+      <div class="section-header">
+        <h2>Detection History &amp; Reports</h2>
+        <div class="btn-row">
+          <button class="btn" id="exportCsvBtn" type="button">Export CSV Report</button>
+          <button class="btn primary" id="exportPdfBtn" type="button">Print / Save PDF Report</button>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <input type="text" id="historySearch" placeholder="Search filename or class label..." />
+        <select id="historyModelFilter"><option value="all">All Models</option></select>
+        <input type="date" id="historyDateFilter" />
+        <button class="btn primary" id="applyFilterBtn" type="button">Filter</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Date &amp; Time</th><th>Model</th><th>Mode</th><th>File</th><th>Threshold</th><th>Objects</th><th>Classes</th><th>Inference</th><th>Action</th></tr>
+          </thead>
+          <tbody id="historyTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-analytics" class="tab-panel">
+      <h2>Detection Analytics (From Saved Database Records)</h2>
+      <div class="cards-grid">
+        <div class="card"><h3>Detections by Model</h3><div id="chartByModel"></div></div>
+        <div class="card"><h3>Objects Counted per Class</h3><div id="chartByClass"></div></div>
+      </div>
+    </section>
+
+    <section id="tab-performance" class="tab-panel">
+      <h2>Model Performance Evaluation Dashboard (Held-Out Test Split)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Model</th><th>Class ID &amp; Name</th><th>Train / Val / Test Images</th><th>Precision</th><th>Recall</th><th>F1-Score</th><th>mAP@0.50</th></tr>
+          </thead>
+          <tbody id="perfTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-info" class="tab-panel">
+      <h2>Model Information &amp; Technical Specifications</h2>
+      <div class="cards-grid" id="modelInfoCards"></div>
+    </section>
+
+    <section id="tab-users" class="tab-panel">
+      <h2>User Management (Administrator Panel)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Joined</th><th>Actions</th></tr></thead>
+          <tbody id="usersTbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+<!-- LOGIN / REGISTER MODAL -->
+  <div id="authModal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="authModalTitle">Sign In to TriVision</h3>
+      <form id="authForm">
+        <div id="usernameField" class="hidden">
+          <label for="authUsername">Username</label>
+          <input type="text" id="authUsername" placeholder="Enter username" />
+        </div>
+        <label for="authEmail">Email</label>
+        <input type="email" id="authEmail" required placeholder="you@example.com" />
+        <label for="authPassword">Password</label>
+        <input type="password" id="authPassword" required placeholder="Min 6 characters" />
+        <div id="roleField" class="hidden">
+          <label for="authRole">Account Role</label>
+          <select id="authRole">
+            <option value="user">Regular User</option>
+            <option value="admin">Administrator</option>
+          </select>
+        </div>
+        <div class="btn-row">
+          <button type="submit" class="btn primary" id="authSubmitBtn">Login</button>
+          <button type="button" class="btn" id="toggleAuthModeBtn">Need an account? Register</button>
+        <button type="button" class="btn danger" id="closeAuthBtn">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- FEEDBACK MODAL -->
+  <div id="feedbackModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Report Incorrect Detection</h3>
+      <form id="feedbackForm">
+        <label for="fbIssueType">Issue Type</label>
+        <select id="fbIssueType">
+          <option value="false_positive">False Positive (Box drawn on wrong object)</option>
+          <option value="missed_object">Missed Object (Target object not detected)</option>
+          <option value="wrong_class">Wrong Class / Low Confidence</option>
+        </select>
+        <label for="fbComments">Comments</label>
+        <textarea id="fbComments" rows="3" placeholder="Describe what happened..."></textarea>
+        <div class="btn-row">
+          <button type="submit" class="btn primary">Submit Feedback</button>
+          <button type="button" class="btn" id="closeFbBtn">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</body>
+</html>
